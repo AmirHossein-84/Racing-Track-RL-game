@@ -25,6 +25,7 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - run: python -m pytest -q
       - run: python -m racing.app --frames 3
+      - run: python -m racing.web --smoke
       - if: runner.os == 'Linux'
         run: python -m racing.benchmark --updates 12 --agents 64
       - if: runner.os == 'Linux' && success()
@@ -45,6 +46,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $lines = $report -join "`n"
           if ($lines -notmatch '3\.14\.\d+\s+\|') { throw 'Python 3.14 was not scanned' }
-          if ($lines -notmatch 'Selected Python:.*\(3\.12\.\d+, 3/3 ready\)') { throw 'Did not select dependency-rich Python 3.12' }
+          if ($lines -notmatch 'Selected Python:.*\(3\.12\.\d+, 2/2 ready\)') { throw 'Did not select dependency-rich Python 3.12' }
           cmd /c start.bat -Cpu -NoInstall -Smoke
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

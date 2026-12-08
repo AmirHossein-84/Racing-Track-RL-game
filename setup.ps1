@@ -1,6 +1,6 @@
 param(
     [switch]$Cpu,[switch]$Cuda,[switch]$Smoke,[switch]$NoInstall,
-    [switch]$ListPython,[switch]$Benchmark,[switch]$Test,
+    [switch]$ListPython,[switch]$Benchmark,[switch]$Test,[switch]$Legacy,
     [ValidateRange(1,256)][int]$Agents=64,
     [ValidateRange(1,10000)][int]$Updates=40,
     [ValidateSet('oval','coastal','apex','switchback')][string]$Map='oval'
@@ -8,7 +8,8 @@ param(
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 $probe=Join-Path $PSScriptRoot 'scripts\probe_python.py'
-$runtime=@{'numpy'='numpy>=1.26,<3';'pygame-ce'='pygame-ce>=2.5,<3';'torch'='torch>=2.5,<3'}
+$runtime=@{'numpy'='numpy>=1.26,<3';'torch'='torch>=2.5,<3'}
+if ($Legacy -or $Test) { $runtime['pygame-ce']='pygame-ce>=2.5,<3' }
 function Invoke-Checked([string]$Exe,[string[]]$Arguments) {
     & $Exe @Arguments
     if ($LASTEXITCODE -ne 0) { throw "$Exe failed with code $LASTEXITCODE" }
@@ -58,7 +59,7 @@ function Find-Pythons {
     foreach ($d in @(Get-ChildItem -LiteralPath $PSScriptRoot -Directory -Force -Filter '.venv*' -ErrorAction SilentlyContinue)) {
         $paths += (Join-Path $d.FullName 'Scripts\python.exe')
     }
-    $seen=@{}; $results=@()
+    $seen=@{}; $seenExe=@{}; $results=@()
     foreach ($path in $paths) {
         if (-not $path -or -not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
         $full=(Get-Item -LiteralPath $path).FullName
@@ -66,6 +67,8 @@ function Find-Pythons {
         $seen[$full]=$true
         $q=Get-Probe $full
         if (-not $q) { Write-Host "Skipped (probe failed): $full"; continue }
+        if ($seenExe.ContainsKey($q.exe)) { continue }
+        $seenExe[$q.exe]=$true
         $local=$full.StartsWith($PSScriptRoot+'\.venv',[StringComparison]::OrdinalIgnoreCase)
         if ($q.venv -and -not $local) {
             $q.eligible=$false; $q.reason='External virtual environment; use its base Python instead'
@@ -94,14 +97,14 @@ function Select-Python {
             $torch=$q.packages.torch.version
             $numpy=$q.packages.numpy.version
             $pygame=$q.packages.'pygame-ce'.version
-            Write-Host ("  {0} | {1}/3 ready | score {2} | torch={3} numpy={4} pygame-ce={5} CUDA={6} | {7}" -f $q.version,$q.ready,$q.score,$torch,$numpy,$pygame,$q.cuda,$q.exe)
+            Write-Host ("  {0} | {1}/$($runtime.Count) ready | score {2} | torch={3} numpy={4} pygame-ce={5} CUDA={6} | {7}" -f $q.version,$q.ready,$q.score,$torch,$numpy,$pygame,$q.cuda,$q.exe,$runtime.Count)
             foreach ($name in $runtime.Keys) {
                 if (-not $q.packages.$name.ok) { Write-Host "    $name : $($q.packages.$name.error)" }
             }
         } else { Write-Host "  $($q.version) | SKIP: $($q.reason) | $($q.exe)" }
     }
     $chosen=$all | Where-Object eligible | Sort-Object -Property @{Expression='score';Descending=$true},@{Expression='local';Descending=$true},@{Expression='minor';Descending=$true} | Select-Object -First 1
-    if ($chosen) { Write-Host "Selected Python: $($chosen.exe) ($($chosen.version), $($chosen.ready)/3 ready)" }
+    if ($chosen) { Write-Host "Selected Python: $($chosen.exe) ($($chosen.version), $($chosen.ready)/$($runtime.Count) ready)" }
     return $chosen
 }
 function Get-ProjectEnv($chosen) {
@@ -146,7 +149,7 @@ try {
     Write-Host "Project Python: $venv"
     $state=Get-Probe $venv
     if (-not $state -or -not $state.eligible) { throw 'Project environment is invalid.' }
-    foreach ($name in @('numpy','pygame-ce')) {
+    foreach ($name in @('numpy','pygame-ce') | Where-Object { $runtime.ContainsKey($_) }) {
         if (-not $state.packages.$name.ok) { Install-Package $venv $name $runtime[$name] $state.packages.$name }
     }
     $state=Get-Probe $venv
@@ -173,13 +176,17 @@ try {
         $env:SDL_VIDEODRIVER='dummy'; $env:SDL_AUDIODRIVER='dummy'
         Invoke-Checked $venv @('-m','pytest','-q')
     } elseif ($Benchmark) {
-        Invoke-Checked $venv @('-m','racing.benchmark','--device',$device,'--agents',"$Agents",'--updates',"$Updates",'--map',$Map)
+        $layout='grand'; if ($Legacy) { $layout='legacy' }
+        Invoke-Checked $venv @('-m','racing.benchmark','--device',$device,'--agents',"$Agents",'--updates',"$Updates",'--map',$Map,'--layout',$layout)
         Copy-Item -LiteralPath 'benchmark-result.json' -Destination ("benchmark-"+$device+".json") -Force
         Write-Host "Saved benchmark-$device.json"
-    } elseif ($Smoke) {
-        $env:SDL_VIDEODRIVER='dummy'; $env:SDL_AUDIODRIVER='dummy'
-        Invoke-Checked $venv @('-m','racing.app','--frames','3')
-    } else { Invoke-Checked $venv @('-m','racing.app') }
+    } elseif ($Legacy) {
+        if ($Smoke) {
+            $env:SDL_VIDEODRIVER='dummy'; $env:SDL_AUDIODRIVER='dummy'
+            Invoke-Checked $venv @('-m','racing.app','--frames','3')
+        } else { Invoke-Checked $venv @('-m','racing.app') }
+    } elseif ($Smoke) { Invoke-Checked $venv @('-m','racing.web','--smoke') }
+    else { Invoke-Checked $venv @('-m','racing.web') }
     exit 0
 } catch {
     Write-Host $_ -ForegroundColor Red

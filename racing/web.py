@@ -133,7 +133,10 @@ def make_server(studio,port=0):
             try: self.wfile.write(data)
             except (BrokenPipeError,ConnectionResetError): pass
         def j(self,obj,status=200): self.send(status,json.dumps(clean(obj),allow_nan=False).encode(),"application/json")
+        def valid_host(self):
+            return self.headers.get("Host") in (f"127.0.0.1:{self.server.server_port}",f"localhost:{self.server.server_port}")
         def do_GET(self):
+            if not self.valid_host(): self.j({"error":"Invalid host"},403); return
             if self.path=="/api/config": self.j({**studio.config(),"token":token,"track":studio.geometry()})
             elif self.path=="/api/state": self.j(studio.status())
             elif self.path in ("/","/style.css","/studio.js"):
@@ -142,6 +145,7 @@ def make_server(studio,port=0):
                 self.send(200,(ASSETS/file).read_bytes(),mime)
             else: self.j({"error":"Not found"},404)
         def do_POST(self):
+            if not self.valid_host(): self.j({"error":"Invalid host"},403); return
             if self.path!="/api/command": self.j({"error":"Not found"},404); return
             if self.headers.get("X-Apex-Token")!=token: self.j({"error":"Invalid token"},403); return
             try:

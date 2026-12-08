@@ -1,53 +1,32 @@
-# APEX / RL — Racing Intelligence Studio
+# APEX / RL — Grand Circuit Studio (V0.3)
 
-An early-stage local desktop racing simulator with real PPO reinforcement learning, continuous steering/throttle, 8–256 configurable ghost cars, four closed circuits, live policy training and reward telemetry, checkpoint transfer and keyboard racing against a trained champion.
+A local browser-based 2D racing intelligence laboratory. Real PyTorch PPO training, rendered with native HTML/CSS and Canvas 2D. No Node, external server, CDN, or Pygame is required for the new UI.
 
-## Windows quick start
+## Windows
+From your existing repository folder:
 
-Install Git and a current NVIDIA driver. In PowerShell:
-
-    git clone https://github.com/AmirHossein-84/Racing-Track-RL-game.git
-    cd Racing-Track-RL-game
-    .\start.bat
-
-The launcher scans installed Python interpreters through the Windows launcher, registry, PATH, common installation folders and project environments. It lists even unsupported versions (e.g. 3.4), but selects standard 64-bit CPython 3.11–3.14 only. It checks actual package imports, version compatibility and CUDA tensor execution. Working PyTorch is weighted heavily to avoid large downloads; NumPy and pygame-ce also count. With -Cuda, working CUDA PyTorch wins. Ties prefer an existing project environment, then newer Python.
-
-    .\start.bat -ListPython
-    .\start.bat
-    .\start.bat -Cuda
+    git pull --ff-only
     .\start.bat -Cpu
 
-The launcher creates a project venv with system-site-packages to reuse compatible installed libraries without uninstalling global packages. If another project environment already exists, it uses an alternate .venv-* directory. It installs only missing or incompatible runtime packages; pytest is optional and installed only for -Test. By default CPU is selected; an existing CUDA-enabled torch is retained and can be selected in the UI. Explicit -Cuda installs a CUDA wheel only if no working CUDA runtime is available in the chosen environment. No existing working PyTorch is replaced just to run on CPU. If no eligible Python is found, the installer tries winget for Python 3.12.
+The launcher scans installed Python 3.11–3.14 x64, checks NumPy and PyTorch, reuses compatible packages in a project venv, and opens your browser automatically. Use -ListPython to inspect, -Cuda to request working CUDA PyTorch, or -NoInstall to avoid dependency downloads. Close the terminal with Ctrl+C to stop the server safely. The local URL is printed in the terminal if the browser does not open automatically.
 
-For a matched performance comparison:
+## Training
+Choose a circuit and agent count (8–256), select CPU/CUDA, seed, spawn strategy and learning rate. Start at 1x or 0.5x for live observation; change simulation rate at any time up to MAX. Overview fits the entire track; Follow tracks the leader/player; scroll to zoom, drag to pan. Stop & save preserves the latest and best policy. Reset clears the session, not models. Practice works without a champion. Race champion uses WASD / arrow keys, R to restart.
 
-    .\start.bat -Cpu -Benchmark -Agents 64 -Updates 40
-    .\start.bat -Cuda -Benchmark -Agents 64 -Updates 40
+Grand circuits are 2.65 times as long as the original centerline, road half-width 1.3x, max speed 190 vs 270 world units/sec, acceleration 105 vs 185. Physics is still a simplified top-down model; no vehicle-to-vehicle collision. Cars share one learning policy with independent experience. New observation lookahead and longer episode/evaluation timeouts accommodate the grand layout.
 
-Compare elapsed_seconds at identical settings and use the faster device with a comparable three-lap score. The Windows launcher also saves separate benchmark-cpu.json and benchmark-cuda.json results so they can be compared after both runs. GPU installation may require a current NVIDIA driver. RTX 3060 6 GB performance has not yet been measured.
+New champions live in checkpoints_v3. Existing checkpoints are preserved in checkpoints and appear as legacy initialization sources, not certified grand-circuit champions. Transfer from a saved policy starts new evaluation and optimizer when crossing layouts.
 
-## Workflow
+## Benchmark
+    .\start.bat -Cpu -Benchmark -Agents 64 -Updates 80
+    .\start.bat -Cuda -Benchmark -Agents 64 -Updates 80
 
-Select a circuit, agent count, compute device, rate and optional source checkpoint. Start training. Each agent collects separate experience for one shared policy. Pause/resume or stop/save. Champion checkpoints are selected through deterministic independent evaluation (not training reward). Latest checkpoints restore weights and same-map optimizer state, but not exact environment/RNG state; the step counter is restored; reward history and episode/update counters reset per session. Choose any saved policy as initialization for a different map. Saved checkpoints appear after stopping. Race Champion loads that circuit's champion; Practice works without a checkpoint. Use WASD or arrows, R to restart. Orange is the player, blue/mint is the AI. Cars are ghosts and cannot block each other. Race target: three laps.
+Compare benchmark-cpu.json and benchmark-cuda.json. CPU remains a sensible default for this small MLP and CPU physics. No RTX 3060 measurements are claimed. For the original Pygame version use -Legacy (optional pygame-ce). For full tests use -Test.
 
-## Architecture
+## Development
+Install requirements.txt for full legacy + new UI tests, or install numpy and torch only for web runtime.
+    python -m racing.web --no-browser --port 8765
+    python -m racing.web --smoke
+    python -m pytest -q
 
-- racing/sim.py: NumPy batched car dynamics, closed spline tracks, projection, lookahead observations, rewards and termination.
-- racing/ppo.py: PyTorch actor-critic, Gaussian sampled latent actions clipped by environment, GAE, PPO clipping, evaluation and atomic checkpoints.
-- racing/app.py: Pygame desktop studio, separate training thread, rendering and race controls.
-- tests/: geometry, physics, PPO update, GAE and checkpoint tests.
-- .github/workflows/ci.yml: CPU tests and headless GUI smoke check.
-
-This is a prototype, not a certified superhuman racer. Track geometry uses centerline distances and a simplified vehicle model. Training convergence, cross-map generalization, real GPU throughput and Windows interactive rendering require empirical validation. Evaluation currently uses four fixed seeded starts. The learning view shows genuine training cars; guides indicate actual policy lookahead targets rather than lidar. No pretrained models are included.
-
-Run tests with `.\start.bat -Test` on Windows, or `python -m pytest -q` in an activated environment.
-
-## Verify real learning
-
-    .\start.bat -Cpu -Benchmark -Map oval -Updates 20 -Agents 64
-
-The benchmark starts with an untrained policy, trains with PPO, then evaluates the selected champion on a separate seed. It reports both scores, steps and elapsed time in `benchmark-result.json`. Add `--root checkpoints` to retain the checkpoints (otherwise they are temporary). Try the same configuration with `-Cuda` to compare throughput. A higher score does not necessarily mean a completed lap: with four evaluation cars, a score above 10 means all four completed a lap. The score includes a small lap-time penalty. Training is stochastic and no fixed number of updates guarantees mastery.
-
-## Spawn curriculum
-
-Grid starts every episode at the start line. Mixed starts the initial group at the line, then distributes half of subsequent respawns randomly around the circuit so the policy can encounter difficult turns sooner. Evaluation and player races always start at the line. The UI defaults to Mixed for Coastal Sprint and Apex Circuit; the setting is selectable before starting. The benchmark additionally reports an independent three-lap race score.
+The browser acceptance workflow uses real Chromium and saves screenshots. The server binds to loopback only, validates host and requires a per-session command token. Do not expose it publicly. The new grand layout needs independent learning validation; old benchmark results do not prove mastery on the new geometry.

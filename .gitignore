@@ -9,3 +9,5 @@ benchmark-result.json
 .venv-*/
 benchmark-cpu.json
 benchmark-cuda.json
+
+checkpoints_v3/
