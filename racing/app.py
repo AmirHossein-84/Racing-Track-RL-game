@@ -129,6 +129,10 @@ class Studio:
         pg.draw.polygon(self.canvas,color,poly([(-11,-5),(9,-5),(13,0),(9,5),(-11,5)]))
         pg.draw.polygon(self.canvas,(20,32,45),poly([(-4,-4),(3,-4),(4,4),(-4,4)]))
         pg.draw.line(self.canvas,WHITE,*poly([(9,-4),(9,4)]),1)
+    def reset_session(self):
+        if self.busy(): return
+        self.mode="idle"; self.race=None; self.policy=None; self.trainer=None
+        self.source_i=0; self.message="Session reset. Saved champions were kept."
     def change_rate(self):
         self.rate_i=(self.rate_i+1)%len(self.rates)
         if self.busy(): self.trainer.rate=self.rates[self.rate_i]
@@ -138,7 +142,8 @@ class Studio:
         self.canvas.fill(BG); self.buttons=[]
         snap=self.trainer.snapshot if self.trainer else {}
         self.text("APEX / RL",20,15,34,MINT); self.text("RACING INTELLIGENCE STUDIO",22,59,12,MUTE)
-        self.text("LIVE  /  PPO",1070,22,22,MINT); self.text(snap.get("status","Ready"),1070,52,16)
+        self.text("LIVE  /  PPO",1070,22,22,MINT); self.text("Race" if self.mode=="race" else snap.get("status","Ready"),1070,52,16)
+        self.button("RESET SESSION",900,42,150,30,self.reset_session,not self.busy())
         self.canvas.blit(self.track_surface,(16,112))
         self.text(self.track.name.upper(),32,122,18,WHITE)
         state=snap.get("world") if self.mode=="train" else self.race.snapshot() if self.mode=="race" else None
@@ -195,7 +200,7 @@ class Studio:
         self.text("Champion score: "+("--" if score is None else f"{score:.3f}"),974,784,16,MINT)
         self.text("Independent evaluation / 4 cars",974,805,12,MUTE)
         self.screen.blit(pg.transform.smoothscale(self.canvas,self.screen.get_size()),(0,0)); pg.display.flip()
-    def run(self,frames=0):
+    def run(self,frames=0,screenshot=None):
         running=True; count=0
         try:
             while running:
@@ -215,6 +220,7 @@ class Studio:
                 self.tick_race(dt); self.draw()
                 count+=1
                 if frames and count>=frames: running=False
+            if screenshot: pg.image.save(self.canvas,screenshot)
         finally:
             if self.busy():
                 self.trainer.stop(); self.trainer.thread.join()
@@ -222,6 +228,8 @@ class Studio:
 
 def main():
     parser=argparse.ArgumentParser(); parser.add_argument("--frames",type=int,default=0)
-    Studio().run(parser.parse_args().frames)
+    parser.add_argument("--screenshot")
+    args=parser.parse_args()
+    Studio().run(args.frames,args.screenshot)
 
 if __name__=="__main__": main()

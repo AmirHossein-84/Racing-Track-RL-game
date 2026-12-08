@@ -70,3 +70,16 @@ def test_desktop_all_maps_and_race(monkeypatch,tmp_path):
     finally:
         if studio.busy(): studio.stop(); studio.trainer.thread.join(30)
         pg.quit()
+
+def test_transfer_to_other_map(tmp_path):
+    source=Trainer("oval",n=8,rate=0,horizon=16,root=tmp_path,max_updates=1)
+    source.start(); source.thread.join(30)
+    assert source.snapshot["status"]=="Stopped"
+    source_path=checkpoint_path("oval",root=tmp_path)
+    original=source_path.read_bytes()
+    target=Trainer("coastal",n=8,rate=0,horizon=16,root=tmp_path,source=("oval","champion"),max_updates=1)
+    target.start(); target.thread.join(30)
+    assert target.snapshot["status"]=="Stopped"
+    assert target.snapshot["steps"]==128
+    assert checkpoint_path("coastal",root=tmp_path).exists()
+    assert source_path.read_bytes()==original
