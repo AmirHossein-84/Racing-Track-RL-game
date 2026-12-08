@@ -33,7 +33,7 @@ class Studio:
         self.device=self.devices[-1]; self.trainer=None; self.mode="idle"
         self.sources=[None]; self.source_i=0; self.race=None; self.policy=None
         self.buttons=[]; self.message="Select a circuit and start a new experiment."
-        self.show_guides=True; self.lr=3e-4; self.acc=0.; self.seed=7; self.refreshed_trainer=None; self.race_active=None; self.race_finished=None; self.race_reason=None; self.lrs=[1e-4,3e-4,1e-3]; self.lr_i=1
+        self.show_guides=True; self.lr=3e-4; self.acc=0.; self.seed=7; self.spawn_mode="grid"; self.refreshed_trainer=None; self.race_active=None; self.race_finished=None; self.race_reason=None; self.lrs=[1e-4,3e-4,1e-3]; self.lr_i=1
         self.refresh_sources(); self.build_track()
     def refresh_sources(self):
         old=self.sources[self.source_i] if self.sources else None
@@ -76,12 +76,13 @@ class Studio:
         if self.busy(): return
         keys=list(MAPS); self.map_key=keys[(keys.index(self.map_key)+1)%len(keys)]
         self.track=Track(self.map_key); self.build_track(); self.race=None; self.mode="idle"; self.trainer=None
+        self.spawn_mode="mixed" if self.map_key in ("coastal","apex") else "grid"
     def start(self):
         if self.busy(): return
         self.refresh_sources()
         self.race=None; self.mode="train"
         self.refreshed_trainer=None
-        self.trainer=Trainer(self.map_key,self.n,self.device,self.seed,self.rates[self.rate_i],self.sources[self.source_i],lr=self.lr)
+        self.trainer=Trainer(self.map_key,self.n,self.device,self.seed,self.rates[self.rate_i],self.sources[self.source_i],lr=self.lr,spawn_mode=self.spawn_mode)
         self.trainer.start(); self.message="Training: shared policy, independent ghost cars."
     def pause(self):
         if not self.busy(): return
@@ -129,6 +130,8 @@ class Studio:
         pg.draw.polygon(self.canvas,color,poly([(-11,-5),(9,-5),(13,0),(9,5),(-11,5)]))
         pg.draw.polygon(self.canvas,(20,32,45),poly([(-4,-4),(3,-4),(4,4),(-4,4)]))
         pg.draw.line(self.canvas,WHITE,*poly([(9,-4),(9,4)]),1)
+    def change_spawn(self):
+        self.spawn_mode="mixed" if self.spawn_mode=="grid" else "grid"
     def reset_session(self):
         if self.busy(): return
         self.mode="idle"; self.race=None; self.policy=None; self.trainer=None
@@ -144,6 +147,7 @@ class Studio:
         self.text("APEX / RL",20,15,34,MINT); self.text("RACING INTELLIGENCE STUDIO",22,59,12,MUTE)
         self.text("LIVE  /  PPO",1070,22,22,MINT); self.text("Race" if self.mode=="race" else snap.get("status","Ready"),1070,52,16)
         self.button("RESET SESSION",900,42,150,30,self.reset_session,not self.busy())
+        self.button("SPAWN: "+self.spawn_mode.upper(),738,42,152,30,self.change_spawn,not self.busy())
         self.canvas.blit(self.track_surface,(16,112))
         self.text(self.track.name.upper(),32,122,18,WHITE)
         state=snap.get("world") if self.mode=="train" else self.race.snapshot() if self.mode=="race" else None

@@ -61,10 +61,10 @@ class World:
         self.age=np.zeros(n,np.int32)
         self.returns=np.zeros(n,np.float32)
         self.reset()
-    def reset(self, ids=None, randomize=True):
+    def reset(self, ids=None, randomize=True, spread=False):
         ids=np.arange(self.n) if ids is None else np.asarray(ids,dtype=int)
         if not len(ids): return
-        s=np.zeros(len(ids))
+        s=self.rng.uniform(0,self.track.total,len(ids)) if spread else np.zeros(len(ids))
         pos,tan=self.track.at(s)
         offset=self.rng.uniform(-self.track.width*.23,self.track.width*.23,len(ids)) if randomize else np.zeros(len(ids))
         self.pos[ids]=pos+np.stack((-tan[:,1],tan[:,0]),1)*offset[:,None]

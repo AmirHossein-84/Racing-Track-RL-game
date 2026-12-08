@@ -70,8 +70,8 @@ def save_checkpoint(model,optimizer,map_key,kind,steps,score,root="checkpoints")
     tmp.replace(p)
 
 @torch.no_grad()
-def evaluate(model,track,seed=1009,limit=900,stop=None,pause=None,on_pause=None):
-    world=World(track,4,seed,limit=limit,goal_laps=1)
+def evaluate(model,track,seed=1009,limit=900,stop=None,pause=None,on_pause=None,goal_laps=1):
+    world=World(track,4,seed,limit=limit,goal_laps=goal_laps)
     active=np.ones(4,bool)
     for _ in range(limit):
         while pause is not None and pause.is_set():
@@ -82,16 +82,18 @@ def evaluate(model,track,seed=1009,limit=900,stop=None,pause=None,on_pause=None)
         _,_,done,_=world.step(model.act(world.observe()),active)
         active &= ~done
         if not active.any(): break
-    laps=world.progress/track.total
+    laps=world.progress/(track.total*goal_laps)
     completed=laps>=1
     # Rank by finish rate, then forward distance, then time for finishers.
     return float(10*completed.mean()+np.clip(laps,0,1).mean()-.0001*np.where(completed,world.age,limit).mean())
 
 class Trainer:
-    def __init__(self,map_key,n=64,device="cpu",seed=7,rate=8,source=None,root="checkpoints",lr=3e-4,horizon=128,max_updates=None):
+    def __init__(self,map_key,n=64,device="cpu",seed=7,rate=8,source=None,root="checkpoints",lr=3e-4,horizon=128,max_updates=None,spawn_mode="grid"):
         self.map_key,self.n,self.device,self.seed=map_key,n,device,seed
         self.rate,self.source,self.root,self.lr,self.horizon=rate,source,root,lr,horizon
         self.max_updates=max_updates
+        if spawn_mode not in ("grid","mixed"): raise ValueError("Invalid spawn mode")
+        self.spawn_mode=spawn_mode
         self.stop_event=threading.Event(); self.pause_event=threading.Event()
         self.snapshot={"status":"Starting","steps":0,"episodes":0,"updates":0,"reward":0.,"best":0.,"score":None,"history":[],"world":None,"sps":0.}
         self.thread=threading.Thread(target=self.run,daemon=True)
@@ -137,7 +139,11 @@ class Trainer:
                 _,r,done,_=world.step(action.cpu().numpy())
                 best=max(best,float(world.progress.max()/track.total))
                 for i in np.flatnonzero(done): recent.append(float(world.returns[i])); episodes+=1
-                world.reset(np.flatnonzero(done))
+                ids=np.flatnonzero(done)
+                if self.spawn_mode=="mixed" and len(ids):
+                    spread=world.rng.random(len(ids))<.5
+                    world.reset(ids[~spread]); world.reset(ids[spread],spread=True)
+                else: world.reset(ids)
                 for seq,item in zip(batches,(x,action,log,v,torch.as_tensor(r,device=self.device),torch.as_tensor(done.astype(np.float32),device=self.device))): seq.append(item)
                 obs=world.observe(); steps+=self.n
                 self.publish(status="Training",steps=steps,episodes=episodes,best=best,world=world.snapshot())

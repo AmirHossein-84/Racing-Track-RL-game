@@ -16,6 +16,7 @@ def main():
     p.add_argument("--device",choices=("cpu","cuda"),default="cpu")
     p.add_argument("--seed",type=int,default=7)
     p.add_argument("--root",default=None)
+    p.add_argument("--spawn",choices=("grid","mixed"),default="grid")
     args=p.parse_args()
     if args.updates<1: p.error("--updates must be positive")
     torch.set_num_threads(2); torch.manual_seed(args.seed)
@@ -24,7 +25,7 @@ def main():
     before=evaluate(baseline,track,seed=2027)
     with tempfile.TemporaryDirectory() as tmp:
         root=args.root or tmp
-        trainer=Trainer(args.map,args.agents,args.device,args.seed,rate=0,root=root,max_updates=args.updates)
+        trainer=Trainer(args.map,args.agents,args.device,args.seed,rate=0,root=root,max_updates=args.updates,spawn_mode=args.spawn)
         start=time.perf_counter(); trainer.start()
         try:
             while trainer.thread.is_alive():
@@ -36,7 +37,8 @@ def main():
         if trainer.snapshot["status"]!="Stopped": raise RuntimeError(trainer.snapshot.get("error","Training failed"))
         champion,_=load_policy(args.map,root=root,device=args.device)
         after=evaluate(champion,track,seed=2027)
-        result={"map":args.map,"device":args.device,"steps":trainer.snapshot["steps"],"updates":trainer.snapshot["updates"],"baseline_holdout_score":before,"champion_holdout_score":after,"elapsed_seconds":round(time.perf_counter()-start,2)}
+        race_score=evaluate(champion,track,seed=2027,limit=2400,goal_laps=3)
+        result={"map":args.map,"device":args.device,"steps":trainer.snapshot["steps"],"updates":trainer.snapshot["updates"],"baseline_holdout_score":before,"champion_holdout_score":after,"three_lap_holdout_score":race_score,"spawn_mode":args.spawn,"elapsed_seconds":round(time.perf_counter()-start,2)}
         print(json.dumps(result,indent=2))
         Path("benchmark-result.json").write_text(json.dumps(result,indent=2),encoding="utf-8")
 

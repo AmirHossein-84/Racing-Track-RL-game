@@ -39,3 +39,7 @@ Run tests with python -m pytest -q.
     .venv\Scripts\python.exe -m racing.benchmark --map oval --updates 20 --agents 64 --device cpu
 
 The benchmark starts with an untrained policy, trains with PPO, then evaluates the selected champion on a separate seed. It reports both scores, steps and elapsed time in `benchmark-result.json`. Add `--root checkpoints` to retain the checkpoints (otherwise they are temporary). Try the same configuration with `--device cuda` to compare throughput. A higher score does not necessarily mean a completed lap: with four evaluation cars, a score above 10 means all four completed a lap. The score includes a small lap-time penalty. Training is stochastic and no fixed number of updates guarantees mastery.
+
+## Spawn curriculum
+
+Grid starts every episode at the start line. Mixed starts the initial group at the line, then distributes half of subsequent respawns randomly around the circuit so the policy can encounter difficult turns sooner. Evaluation and player races always start at the line. The UI defaults to Mixed for Coastal Sprint and Apex Circuit; the setting is selectable before starting. The benchmark additionally reports an independent three-lap race score.
