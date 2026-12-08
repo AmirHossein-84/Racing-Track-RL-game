@@ -33,7 +33,7 @@ class Studio:
         self.device=self.devices[-1]; self.trainer=None; self.mode="idle"
         self.sources=[None]; self.source_i=0; self.race=None; self.policy=None
         self.buttons=[]; self.message="Select a circuit and start a new experiment."
-        self.show_guides=True; self.lr=3e-4; self.acc=0.; self.seed=7; self.race_active=None; self.race_finished=None; self.race_reason=None; self.lrs=[1e-4,3e-4,1e-3]; self.lr_i=1
+        self.show_guides=True; self.lr=3e-4; self.acc=0.; self.seed=7; self.refreshed_trainer=None; self.race_active=None; self.race_finished=None; self.race_reason=None; self.lrs=[1e-4,3e-4,1e-3]; self.lr_i=1
         self.refresh_sources(); self.build_track()
     def refresh_sources(self):
         old=self.sources[self.source_i] if self.sources else None
@@ -80,6 +80,7 @@ class Studio:
         if self.busy(): return
         self.refresh_sources()
         self.race=None; self.mode="train"
+        self.refreshed_trainer=None
         self.trainer=Trainer(self.map_key,self.n,self.device,self.seed,self.rates[self.rate_i],self.sources[self.source_i],lr=self.lr)
         self.trainer.start(); self.message="Training: shared policy, independent ghost cars."
     def pause(self):
@@ -128,6 +129,9 @@ class Studio:
         pg.draw.polygon(self.canvas,color,poly([(-11,-5),(9,-5),(13,0),(9,5),(-11,5)]))
         pg.draw.polygon(self.canvas,(20,32,45),poly([(-4,-4),(3,-4),(4,4),(-4,4)]))
         pg.draw.line(self.canvas,WHITE,*poly([(9,-4),(9,4)]),1)
+    def change_rate(self):
+        self.rate_i=(self.rate_i+1)%len(self.rates)
+        if self.busy(): self.trainer.rate=self.rates[self.rate_i]
     def change_lr(self):
         self.lr_i=(self.lr_i+1)%len(self.lrs); self.lr=self.lrs[self.lr_i]
     def draw(self):
@@ -163,7 +167,7 @@ class Studio:
         self.text("Compute / simulation speed",990,279,14,MUTE)
         self.button(self.device.upper(),990,300,142,34,lambda:setattr(self,"device",self.devices[(self.devices.index(self.device)+1)%len(self.devices)]),enabled)
         rate=self.rates[self.rate_i]
-        self.button("MAX" if not rate else str(rate)+"x",1144,300,142,34,lambda:setattr(self,"rate_i",(self.rate_i+1)%len(self.rates)),enabled)
+        self.button("MAX" if not rate else str(rate)+"x",1144,300,142,34,self.change_rate)
         self.text("Initialize from / transfer learning",990,347,14,MUTE)
         src=self.sources[self.source_i]
         self.button("Fresh policy" if src is None else src[0]+" / "+src[1],990,368,296,34,lambda:setattr(self,"source_i",(self.source_i+1)%len(self.sources)),enabled)
@@ -205,8 +209,9 @@ class Studio:
                         pos=(event.pos[0]*W/sw,event.pos[1]*H/sh)
                         for rect,fn,enabled in self.buttons:
                             if enabled and rect.collidepoint(pos): fn(); break
-                if self.trainer and not self.busy() and self.mode=="train" and self.trainer.snapshot.get("status")=="Stopped":
+                if self.trainer and not self.busy() and self.mode=="train" and self.refreshed_trainer is not self.trainer:
                     self.refresh_sources()
+                    self.refreshed_trainer=self.trainer
                 self.tick_race(dt); self.draw()
                 count+=1
                 if frames and count>=frames: running=False

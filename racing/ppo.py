@@ -70,11 +70,12 @@ def save_checkpoint(model,optimizer,map_key,kind,steps,score,root="checkpoints")
     tmp.replace(p)
 
 @torch.no_grad()
-def evaluate(model,track,seed=1009,limit=900,stop=None,pause=None):
+def evaluate(model,track,seed=1009,limit=900,stop=None,pause=None,on_pause=None):
     world=World(track,4,seed,limit=limit,goal_laps=1)
     active=np.ones(4,bool)
     for _ in range(limit):
         while pause is not None and pause.is_set():
+            if on_pause is not None: on_pause()
             if stop is not None and stop.wait(.04): return None
             if stop is None: time.sleep(.04)
         if stop is not None and stop.is_set(): return None
@@ -87,9 +88,10 @@ def evaluate(model,track,seed=1009,limit=900,stop=None,pause=None):
     return float(10*completed.mean()+np.clip(laps,0,1).mean()-.0001*np.where(completed,world.age,limit).mean())
 
 class Trainer:
-    def __init__(self,map_key,n=64,device="cpu",seed=7,rate=8,source=None,root="checkpoints",lr=3e-4,horizon=128):
+    def __init__(self,map_key,n=64,device="cpu",seed=7,rate=8,source=None,root="checkpoints",lr=3e-4,horizon=128,max_updates=None):
         self.map_key,self.n,self.device,self.seed=map_key,n,device,seed
         self.rate,self.source,self.root,self.lr,self.horizon=rate,source,root,lr,horizon
+        self.max_updates=max_updates
         self.stop_event=threading.Event(); self.pause_event=threading.Event()
         self.snapshot={"status":"Starting","steps":0,"episodes":0,"updates":0,"reward":0.,"best":0.,"score":None,"history":[],"world":None,"sps":0.}
         self.thread=threading.Thread(target=self.run,daemon=True)
@@ -122,7 +124,7 @@ class Trainer:
             best_score=float(data["score"])
         obs=world.observe()
         self.publish(status="Training",world=world.snapshot(),score=None if not np.isfinite(best_score) else best_score)
-        while not self.stop_event.is_set():
+        while not self.stop_event.is_set() and (self.max_updates is None or updates<self.max_updates):
             batches=[[] for _ in range(6)]; start=time.perf_counter(); paused=0.
             for _ in range(self.horizon):
                 while self.pause_event.is_set() and not self.stop_event.is_set():
@@ -152,9 +154,9 @@ class Trainer:
             mean=float(np.mean(recent)) if recent else 0.
             hist.append(mean)
             self.publish(updates=updates,reward=mean,history=list(hist),loss=loss,sps=self.horizon*self.n/max(.001,time.perf_counter()-start-paused))
-            if updates==1 or updates%5==0:
+            if updates==1 or updates%5==0 or updates==self.max_updates:
                 self.publish(status="Evaluating")
-                score=evaluate(model,track,stop=self.stop_event,pause=self.pause_event)
+                score=evaluate(model,track,stop=self.stop_event,pause=self.pause_event,on_pause=lambda:self.publish(status="Paused"))
                 if score is not None and score>best_score:
                     best_score=score; save_checkpoint(model,opt,self.map_key,"champion",steps,score,self.root)
                     self.publish(score=score)

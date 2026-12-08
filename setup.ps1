@@ -6,6 +6,7 @@ function Invoke-Checked([string]$Exe,[string[]]$Arguments) {
     if ($LASTEXITCODE -ne 0) { throw "$Exe failed with code $LASTEXITCODE" }
 }
 function Find-Python {
+    $ErrorActionPreference = 'Continue'
     $candidates = @()
     if (Get-Command py.exe -ErrorAction SilentlyContinue) {
         foreach ($v in @('3.12','3.11','3.13')) {
@@ -45,8 +46,10 @@ try {
         Write-Host "Using $python"
         Invoke-Checked $python @('-m','venv','.venv')
     }
+    $ErrorActionPreference = 'Continue'
     & $venv -c "import numpy, pygame, torch" 2>$null
     $needsDeps = $LASTEXITCODE -ne 0
+    $ErrorActionPreference = 'Stop'
     if ($needsDeps -or $Cpu -or $Cuda) {
         if ($NoInstall) { throw 'Dependencies are missing.' }
         Invoke-Checked $venv @('-m','pip','install','--upgrade','pip')
@@ -61,7 +64,7 @@ try {
             }
         }
         if (-not $gpu) {
-            Invoke-Checked $venv @('-m','pip','install','--upgrade','torch==2.8.0','--index-url','https://download.pytorch.org/whl/cpu')
+            Invoke-Checked $venv @('-m','pip','install','--upgrade','--force-reinstall','torch==2.8.0','--index-url','https://download.pytorch.org/whl/cpu')
         }
         Invoke-Checked $venv @('-m','pip','install','-r','requirements.txt')
     }
