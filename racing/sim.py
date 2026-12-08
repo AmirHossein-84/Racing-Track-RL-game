@@ -18,9 +18,20 @@ def wrap(a):
 @dataclass
 class Track:
     key: str
+    layout: str = "legacy"
     def __post_init__(self):
         self.name, self.width, controls = MAPS[self.key]
+        if self.layout not in ("legacy","grand"): raise ValueError("Unknown layout")
+        self.max_speed=MAX_SPEED if self.layout=="legacy" else 190.
+        self.acceleration=185. if self.layout=="legacy" else 105.
+        self.lookahead=(25,65,125,200) if self.layout=="legacy" else (35,90,170,290)
+        self.training_limit=1000 if self.layout=="legacy" else 6000
+        self.race_limit=2400 if self.layout=="legacy" else 8000
+        if self.layout=="grand":
+            # 2.65x longer centerline; road width stays proportionate to car dimensions.
+            self.width *= 1.30
         p = np.asarray(controls, dtype=np.float32)
+        if self.layout=="grand": p=(p-np.array([100,80],np.float32))*2.65+180
         samples = []
         for i in range(len(p)):
             a,b,c,d = [p[(i+j)%len(p)] for j in (-1,0,1,2)]
@@ -76,8 +87,8 @@ class World:
         arc, lat, _, tan=self.track.project(self.pos)
         angle=wrap(np.arctan2(tan[:,1],tan[:,0])-self.heading)
         c,s=np.cos(self.heading),np.sin(self.heading)
-        vals=[self.speed/MAX_SPEED,lat/self.track.width,np.sin(angle),np.cos(angle)]
-        for ahead in (25,65,125,200):
+        vals=[self.speed/self.track.max_speed,lat/self.track.width,np.sin(angle),np.cos(angle)]
+        for ahead in self.track.lookahead:
             target,_=self.track.at(arc+ahead)
             d=(target-self.pos)/ahead
             vals.extend([d[:,0]*c+d[:,1]*s,-d[:,0]*s+d[:,1]*c])
@@ -87,12 +98,12 @@ class World:
         if action.shape!=(self.n,2): raise ValueError("expected (n,2) actions")
         active=np.ones(self.n,bool) if active is None else np.asarray(active,bool)
         steer, throttle=action.T
-        v=np.clip(self.speed+DT*(185*np.maximum(throttle,0)+260*np.minimum(throttle,0)-.24*self.speed),0,MAX_SPEED)
-        h=wrap(self.heading+DT*2.7*steer*(.25+.75*v/MAX_SPEED))
+        v=np.clip(self.speed+DT*(self.track.acceleration*np.maximum(throttle,0)+260*np.minimum(throttle,0)-.24*self.speed),0,self.track.max_speed)
+        h=wrap(self.heading+DT*2.7*steer*(.25+.75*v/self.track.max_speed))
         pos=self.pos+DT*v[:,None]*np.stack((np.cos(h),np.sin(h)),1)
         arc,lat,dist,tan=self.track.project(pos)
         delta=(arc-self.arc+self.track.total/2)%self.track.total-self.track.total/2
-        delta=np.clip(delta,-MAX_SPEED*DT*1.5,MAX_SPEED*DT*1.5)
+        delta=np.clip(delta,-self.track.max_speed*DT*1.5,self.track.max_speed*DT*1.5)
         self.pos[active]=pos[active]; self.heading[active]=h[active]; self.speed[active]=v[active]
         self.arc[active]=arc[active]; self.progress[active]+=delta[active]; self.age[active]+=1
         crash=(dist>self.track.width-9)&active

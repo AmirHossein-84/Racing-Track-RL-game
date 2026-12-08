@@ -88,10 +88,11 @@ def evaluate(model,track,seed=1009,limit=900,stop=None,pause=None,on_pause=None,
     return float(10*completed.mean()+np.clip(laps,0,1).mean()-.0001*np.where(completed,world.age,limit).mean())
 
 class Trainer:
-    def __init__(self,map_key,n=64,device="cpu",seed=7,rate=8,source=None,root="checkpoints",lr=3e-4,horizon=128,max_updates=None,spawn_mode="grid"):
+    def __init__(self,map_key,n=64,device="cpu",seed=7,rate=8,source=None,root="checkpoints",lr=3e-4,horizon=128,max_updates=None,spawn_mode="grid",layout="legacy",source_root=None):
         self.map_key,self.n,self.device,self.seed=map_key,n,device,seed
         self.rate,self.source,self.root,self.lr,self.horizon=rate,source,root,lr,horizon
         self.max_updates=max_updates
+        self.layout=layout; self.source_root=source_root or root
         if spawn_mode not in ("grid","mixed"): raise ValueError("Invalid spawn mode")
         self.spawn_mode=spawn_mode
         self.stop_event=threading.Event(); self.pause_event=threading.Event()
@@ -108,14 +109,14 @@ class Trainer:
     def train(self):
         torch.manual_seed(self.seed)
         torch.set_num_threads(2)
-        track=Track(self.map_key); world=World(track,self.n,self.seed)
+        track=Track(self.map_key,self.layout); world=World(track,self.n,self.seed,limit=track.training_limit)
         model=Policy().to(self.device); opt=torch.optim.Adam(model.parameters(),lr=self.lr)
         initial_steps=0
         if self.source:
             source,kind=self.source
-            loaded,data=load_policy(source,kind,self.device,self.root)
+            loaded,data=load_policy(source,kind,self.device,self.source_root)
             model.load_state_dict(loaded.state_dict())
-            if source==self.map_key and kind=="latest":
+            if source==self.map_key and kind=="latest" and self.source_root==self.root:
                 initial_steps=int(data["steps"])
                 opt.load_state_dict(data["optimizer"])
                 for group in opt.param_groups: group["lr"]=self.lr
@@ -162,7 +163,7 @@ class Trainer:
             self.publish(updates=updates,reward=mean,history=list(hist),loss=loss,sps=self.horizon*self.n/max(.001,time.perf_counter()-start-paused))
             if updates==1 or updates%5==0 or updates==self.max_updates:
                 self.publish(status="Evaluating")
-                score=evaluate(model,track,stop=self.stop_event,pause=self.pause_event,on_pause=lambda:self.publish(status="Paused"))
+                score=evaluate(model,track,limit=900 if self.layout=="legacy" else 2600,stop=self.stop_event,pause=self.pause_event,on_pause=lambda:self.publish(status="Paused"))
                 if score is not None and score>best_score:
                     best_score=score; save_checkpoint(model,opt,self.map_key,"champion",steps,score,self.root)
                     self.publish(score=score)
