@@ -1,0 +1,36 @@
+# APEX / RL — Racing Intelligence Studio
+
+An early-stage local desktop racing simulator with real PPO reinforcement learning, continuous steering/throttle, 8–256 configurable ghost cars, four closed circuits, live policy training and reward telemetry, checkpoint transfer and keyboard racing against a trained champion.
+
+## Windows quick start
+
+Install Python 3.11 (64-bit), Git and a current NVIDIA driver. In PowerShell:
+
+    git clone https://github.com/AmirHossein-84/Racing-Track-RL-game.git
+    cd Racing-Track-RL-game
+    py -3.11 -m venv .venv
+    .venv\Scripts\python.exe -m pip install --upgrade pip
+    .venv\Scripts\python.exe -m pip install -r requirements.txt
+    .venv\Scripts\python.exe -m racing.app
+
+For CUDA use the official PyTorch installation selector at https://pytorch.org/get-started/locally/ to install a CUDA wheel compatible with your driver in the virtual environment before installing requirements. Verify:
+
+    .venv\Scripts\python.exe -c "import torch; print(torch.cuda.is_available())"
+
+CPU works without CUDA. Benchmark both: small PPO networks and NumPy physics may perform better on CPU. RTX 3060 6 GB performance has not yet been measured.
+
+## Workflow
+
+Select a circuit, agent count, compute device, rate and optional source checkpoint. Start training. Each agent collects separate experience for one shared policy. Pause/resume or stop/save. Champion checkpoints are selected through deterministic independent evaluation (not training reward). Latest checkpoints restore weights and same-map optimizer state, but not exact environment/RNG state; counters reset per session. Choose any saved policy as initialization for a different map. Refresh Models after stopping. Race Champion loads that circuit's champion; use WASD or arrows. Orange is the player, blue/mint is the AI. Cars are ghosts and cannot block each other. Race target: three laps.
+
+## Architecture
+
+- racing/sim.py: NumPy batched car dynamics, closed spline tracks, projection, lookahead observations, rewards and termination.
+- racing/ppo.py: PyTorch actor-critic, Gaussian sampled latent actions clipped by environment, GAE, PPO clipping, evaluation and atomic checkpoints.
+- racing/app.py: Pygame desktop studio, separate training thread, rendering and race controls.
+- tests/: geometry, physics, PPO update, GAE and checkpoint tests.
+- .github/workflows/ci.yml: CPU tests and headless GUI smoke check.
+
+This is a prototype, not a certified superhuman racer. Track geometry uses centerline distances and a simplified vehicle model. Training convergence, cross-map generalization, real GPU throughput and Windows interactive rendering require empirical validation. Evaluation currently uses four fixed seeded starts. The learning view shows genuine training cars; guides indicate actual policy lookahead targets rather than lidar. No pretrained models are included.
+
+Run tests with python -m pytest -q.
