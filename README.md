@@ -24,7 +24,7 @@ For a matched performance comparison:
     .\start.bat -Cpu -Benchmark -Agents 64 -Updates 40
     .\start.bat -Cuda -Benchmark -Agents 64 -Updates 40
 
-Compare elapsed_seconds at identical settings and use the faster device with a comparable three-lap score. Each benchmark overwrites benchmark-result.json; save the first result before running the second. GPU installation may require a current NVIDIA driver. RTX 3060 6 GB performance has not yet been measured.
+Compare elapsed_seconds at identical settings and use the faster device with a comparable three-lap score. The Windows launcher also saves separate benchmark-cpu.json and benchmark-cuda.json results so they can be compared after both runs. GPU installation may require a current NVIDIA driver. RTX 3060 6 GB performance has not yet been measured.
 
 ## Workflow
 

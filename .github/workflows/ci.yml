@@ -33,9 +33,18 @@ jobs:
           name: learning-benchmark
           path: benchmark-result.json
       - if: runner.os == 'Windows'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          cmd /c start.bat -ListPython
+          python scripts/probe_python.py
+          $report = cmd /c start.bat -ListPython
+          $report | Write-Host
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $lines = $report -join "`n"
+          if ($lines -notmatch '3\.14\.\d+\s+\|') { throw 'Python 3.14 was not scanned' }
+          if ($lines -notmatch 'Selected Python:.*\(3\.12\.\d+, 3/3 ready\)') { throw 'Did not select dependency-rich Python 3.12' }
           cmd /c start.bat -Cpu -NoInstall -Smoke
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

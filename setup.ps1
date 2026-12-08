@@ -31,10 +31,6 @@ function Find-Pythons {
         foreach ($line in $lines) {
             if ($line -match '(?i)((?:[a-z]:\\|\\\\)[^\r\n]*?python\.exe)\s*"?\s*$') { $paths += $Matches[1] }
         }
-        foreach ($v in @('3.14','3.13','3.12','3.11','3.4')) {
-            $p=@(& py.exe "-$v" -c 'import sys; print(sys.executable)' 2>$null)
-            if ($LASTEXITCODE -eq 0 -and $p.Count) { $paths += $p[-1] }
-        }
     }
     foreach ($cmd in @(Get-Command python.exe,python3.exe -All -ErrorAction SilentlyContinue)) {
         if ($cmd.Source -and $cmd.Source -notlike '*\Microsoft\WindowsApps\python*.exe') { $paths += $cmd.Source }
@@ -155,6 +151,9 @@ try {
     }
     $state=Get-Probe $venv
     if ($Cuda -and -not $state.cuda) {
+        if ($state.packages.torch.ok -and $state.cuda_version) {
+            throw "Existing CUDA PyTorch ($($state.cuda_version)) cannot run a CUDA tensor. Check your NVIDIA driver, or use -Cpu; avoiding a needless torch reinstall."
+        }
         $spec='torch>=2.5,<3'
         Install-Package $venv 'torch (CUDA)' $spec $state.packages.torch 'https://download.pytorch.org/whl/cu126' $true
     } elseif (-not $state.packages.torch.ok) {
@@ -175,6 +174,8 @@ try {
         Invoke-Checked $venv @('-m','pytest','-q')
     } elseif ($Benchmark) {
         Invoke-Checked $venv @('-m','racing.benchmark','--device',$device,'--agents',"$Agents",'--updates',"$Updates",'--map',$Map)
+        Copy-Item -LiteralPath 'benchmark-result.json' -Destination ("benchmark-"+$device+".json") -Force
+        Write-Host "Saved benchmark-$device.json"
     } elseif ($Smoke) {
         $env:SDL_VIDEODRIVER='dummy'; $env:SDL_AUDIODRIVER='dummy'
         Invoke-Checked $venv @('-m','racing.app','--frames','3')
