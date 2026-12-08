@@ -35,5 +35,7 @@ jobs:
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          cmd /c start.bat -Cpu -Smoke
+          cmd /c start.bat -ListPython
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmd /c start.bat -Cpu -NoInstall -Smoke
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

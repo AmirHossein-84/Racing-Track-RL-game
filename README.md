@@ -10,13 +10,21 @@ Install Git and a current NVIDIA driver. In PowerShell:
     cd Racing-Track-RL-game
     .\start.bat
 
-The launcher detects Python 3.11–3.13 (64-bit), installs Python 3.12 via winget if needed, creates a virtual environment and installs dependencies. On NVIDIA systems it attempts the CUDA 12.6 wheel, otherwise CPU. You can explicitly use `start.bat -Cpu` or `start.bat -Cuda`. If winget is unavailable install Python 3.12 from https://www.python.org/downloads/windows/.
+The launcher scans installed Python interpreters through the Windows launcher, registry, PATH, common installation folders and project environments. It lists even unsupported versions (e.g. 3.4), but selects standard 64-bit CPython 3.11–3.14 only. It checks actual package imports, version compatibility and CUDA tensor execution. Working PyTorch is weighted heavily to avoid large downloads; NumPy and pygame-ce also count. With -Cuda, working CUDA PyTorch wins. Ties prefer an existing project environment, then newer Python.
 
-For CUDA use the official PyTorch installation selector at https://pytorch.org/get-started/locally/ to install a CUDA wheel compatible with your driver in the virtual environment before installing requirements. Verify:
+    .\start.bat -ListPython
+    .\start.bat
+    .\start.bat -Cuda
+    .\start.bat -Cpu
 
-    .venv\Scripts\python.exe -c "import torch; print(torch.cuda.is_available())"
+The launcher creates a project venv with system-site-packages to reuse compatible installed libraries without uninstalling global packages. If another project environment already exists, it uses an alternate .venv-* directory. It installs only missing or incompatible runtime packages; pytest is optional and installed only for -Test. By default CPU is selected; an existing CUDA-enabled torch is retained and can be selected in the UI. Explicit -Cuda installs a CUDA wheel only if no working CUDA runtime is available in the chosen environment. No existing working PyTorch is replaced just to run on CPU. If no eligible Python is found, the installer tries winget for Python 3.12.
 
-CPU works without CUDA. Benchmark both: small PPO networks and NumPy physics may perform better on CPU. RTX 3060 6 GB performance has not yet been measured.
+For a matched performance comparison:
+
+    .\start.bat -Cpu -Benchmark -Agents 64 -Updates 40
+    .\start.bat -Cuda -Benchmark -Agents 64 -Updates 40
+
+Compare elapsed_seconds at identical settings and use the faster device with a comparable three-lap score. Each benchmark overwrites benchmark-result.json; save the first result before running the second. GPU installation may require a current NVIDIA driver. RTX 3060 6 GB performance has not yet been measured.
 
 ## Workflow
 
@@ -32,13 +40,13 @@ Select a circuit, agent count, compute device, rate and optional source checkpoi
 
 This is a prototype, not a certified superhuman racer. Track geometry uses centerline distances and a simplified vehicle model. Training convergence, cross-map generalization, real GPU throughput and Windows interactive rendering require empirical validation. Evaluation currently uses four fixed seeded starts. The learning view shows genuine training cars; guides indicate actual policy lookahead targets rather than lidar. No pretrained models are included.
 
-Run tests with python -m pytest -q.
+Run tests with `.\start.bat -Test` on Windows, or `python -m pytest -q` in an activated environment.
 
 ## Verify real learning
 
-    .venv\Scripts\python.exe -m racing.benchmark --map oval --updates 20 --agents 64 --device cpu
+    .\start.bat -Cpu -Benchmark -Map oval -Updates 20 -Agents 64
 
-The benchmark starts with an untrained policy, trains with PPO, then evaluates the selected champion on a separate seed. It reports both scores, steps and elapsed time in `benchmark-result.json`. Add `--root checkpoints` to retain the checkpoints (otherwise they are temporary). Try the same configuration with `--device cuda` to compare throughput. A higher score does not necessarily mean a completed lap: with four evaluation cars, a score above 10 means all four completed a lap. The score includes a small lap-time penalty. Training is stochastic and no fixed number of updates guarantees mastery.
+The benchmark starts with an untrained policy, trains with PPO, then evaluates the selected champion on a separate seed. It reports both scores, steps and elapsed time in `benchmark-result.json`. Add `--root checkpoints` to retain the checkpoints (otherwise they are temporary). Try the same configuration with `-Cuda` to compare throughput. A higher score does not necessarily mean a completed lap: with four evaluation cars, a score above 10 means all four completed a lap. The score includes a small lap-time penalty. Training is stochastic and no fixed number of updates guarantees mastery.
 
 ## Spawn curriculum
 
