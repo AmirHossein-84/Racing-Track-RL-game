@@ -1,0 +1,32 @@
+name: Grand circuit learning validation
+on:
+  push:
+    paths:
+      - 'racing/sim.py'
+      - 'racing/ppo.py'
+      - 'racing/benchmark.py'
+      - '.github/workflows/grand.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  learn:
+    strategy:
+      fail-fast: false
+      matrix:
+        map: [oval, coastal, apex, switchback]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install numpy
+      - run: python -m racing.benchmark --layout grand --map ${{ matrix.map }} --updates 120 --spawn mixed --agents 64 --root checkpoints_v3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: grand-${{ matrix.map }}
+          path: |
+            benchmark-result.json
+            checkpoints_v3/${{ matrix.map }}/champion.pt
