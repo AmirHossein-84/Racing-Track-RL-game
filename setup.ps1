@@ -68,8 +68,8 @@ try {
         }
         Invoke-Checked $venv @('-m','pip','install','-r','requirements.txt')
     }
-    Invoke-Checked $venv @('-c','import torch; print("PyTorch:",torch.__version__,"CUDA:",torch.cuda.is_available())')
-    if ($Cuda) { Invoke-Checked $venv @('-c','import torch; assert torch.cuda.is_available(), "CUDA unavailable: update your NVIDIA driver"') }
+    Invoke-Checked $venv @('-c','import torch; print(torch.__version__, torch.cuda.is_available())')
+    if ($Cuda) { Invoke-Checked $venv @('-c','import torch; assert torch.cuda.is_available()') }
     if ($Smoke) {
         $env:SDL_VIDEODRIVER='dummy'
         $env:SDL_AUDIODRIVER='dummy'
