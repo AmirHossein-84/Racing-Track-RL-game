@@ -70,10 +70,13 @@ def save_checkpoint(model,optimizer,map_key,kind,steps,score,root="checkpoints")
     tmp.replace(p)
 
 @torch.no_grad()
-def evaluate(model,track,seed=1009,limit=900,stop=None):
+def evaluate(model,track,seed=1009,limit=900,stop=None,pause=None):
     world=World(track,4,seed,limit=limit,goal_laps=1)
     active=np.ones(4,bool)
     for _ in range(limit):
+        while pause is not None and pause.is_set():
+            if stop is not None and stop.wait(.04): return None
+            if stop is None: time.sleep(.04)
         if stop is not None and stop.is_set(): return None
         _,_,done,_=world.step(model.act(world.observe()),active)
         active &= ~done
@@ -103,14 +106,16 @@ class Trainer:
         torch.set_num_threads(2)
         track=Track(self.map_key); world=World(track,self.n,self.seed)
         model=Policy().to(self.device); opt=torch.optim.Adam(model.parameters(),lr=self.lr)
+        initial_steps=0
         if self.source:
             source,kind=self.source
             loaded,data=load_policy(source,kind,self.device,self.root)
             model.load_state_dict(loaded.state_dict())
             if source==self.map_key and kind=="latest":
+                initial_steps=int(data["steps"])
                 opt.load_state_dict(data["optimizer"])
                 for group in opt.param_groups: group["lr"]=self.lr
-        steps=0; episodes=0; updates=0; best=0.; hist=deque(maxlen=150); recent=deque(maxlen=100)
+        steps=initial_steps; episodes=0; updates=0; best=0.; hist=deque(maxlen=150); recent=deque(maxlen=100)
         best_score=-float("inf")
         if checkpoint_path(self.map_key,root=self.root).exists():
             _,data=load_policy(self.map_key,device=self.device,root=self.root)
@@ -149,7 +154,7 @@ class Trainer:
             self.publish(updates=updates,reward=mean,history=list(hist),loss=loss,sps=self.horizon*self.n/max(.001,time.perf_counter()-start-paused))
             if updates==1 or updates%5==0:
                 self.publish(status="Evaluating")
-                score=evaluate(model,track,stop=self.stop_event)
+                score=evaluate(model,track,stop=self.stop_event,pause=self.pause_event)
                 if score is not None and score>best_score:
                     best_score=score; save_checkpoint(model,opt,self.map_key,"champion",steps,score,self.root)
                     self.publish(score=score)

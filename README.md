@@ -4,14 +4,13 @@ An early-stage local desktop racing simulator with real PPO reinforcement learni
 
 ## Windows quick start
 
-Install Python 3.11 (64-bit), Git and a current NVIDIA driver. In PowerShell:
+Install Git and a current NVIDIA driver. In PowerShell:
 
     git clone https://github.com/AmirHossein-84/Racing-Track-RL-game.git
     cd Racing-Track-RL-game
-    py -3.11 -m venv .venv
-    .venv\Scripts\python.exe -m pip install --upgrade pip
-    .venv\Scripts\python.exe -m pip install -r requirements.txt
-    .venv\Scripts\python.exe -m racing.app
+    .\start.bat
+
+The launcher detects Python 3.11–3.13 (64-bit), installs Python 3.12 via winget if needed, creates a virtual environment and installs dependencies. On NVIDIA systems it attempts the CUDA 12.6 wheel, otherwise CPU. You can explicitly use `start.bat -Cpu` or `start.bat -Cuda`. If winget is unavailable install Python 3.12 from https://www.python.org/downloads/windows/.
 
 For CUDA use the official PyTorch installation selector at https://pytorch.org/get-started/locally/ to install a CUDA wheel compatible with your driver in the virtual environment before installing requirements. Verify:
 
@@ -21,7 +20,7 @@ CPU works without CUDA. Benchmark both: small PPO networks and NumPy physics may
 
 ## Workflow
 
-Select a circuit, agent count, compute device, rate and optional source checkpoint. Start training. Each agent collects separate experience for one shared policy. Pause/resume or stop/save. Champion checkpoints are selected through deterministic independent evaluation (not training reward). Latest checkpoints restore weights and same-map optimizer state, but not exact environment/RNG state; counters reset per session. Choose any saved policy as initialization for a different map. Refresh Models after stopping. Race Champion loads that circuit's champion; use WASD or arrows. Orange is the player, blue/mint is the AI. Cars are ghosts and cannot block each other. Race target: three laps.
+Select a circuit, agent count, compute device, rate and optional source checkpoint. Start training. Each agent collects separate experience for one shared policy. Pause/resume or stop/save. Champion checkpoints are selected through deterministic independent evaluation (not training reward). Latest checkpoints restore weights and same-map optimizer state, but not exact environment/RNG state; the step counter is restored; reward history and episode/update counters reset per session. Choose any saved policy as initialization for a different map. Saved checkpoints appear after stopping. Race Champion loads that circuit's champion; Practice works without a checkpoint. Use WASD or arrows, R to restart. Orange is the player, blue/mint is the AI. Cars are ghosts and cannot block each other. Race target: three laps.
 
 ## Architecture
 
