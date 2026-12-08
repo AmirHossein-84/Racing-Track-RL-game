@@ -33,3 +33,9 @@ Select a circuit, agent count, compute device, rate and optional source checkpoi
 This is a prototype, not a certified superhuman racer. Track geometry uses centerline distances and a simplified vehicle model. Training convergence, cross-map generalization, real GPU throughput and Windows interactive rendering require empirical validation. Evaluation currently uses four fixed seeded starts. The learning view shows genuine training cars; guides indicate actual policy lookahead targets rather than lidar. No pretrained models are included.
 
 Run tests with python -m pytest -q.
+
+## Verify real learning
+
+    .venv\Scripts\python.exe -m racing.benchmark --map oval --updates 20 --agents 64 --device cpu
+
+The benchmark starts with an untrained policy, trains with PPO, then evaluates the selected champion on a separate seed. It reports both scores, steps and elapsed time in `benchmark-result.json`. Add `--root checkpoints` to retain the checkpoints (otherwise they are temporary). Try the same configuration with `--device cuda` to compare throughput. A higher score does not necessarily mean a completed lap: score 10+ indicates at least roughly 90% completion across evaluation starts. For a strict success criterion, inspect lap completion separately. Training is stochastic and no fixed number of updates guarantees mastery.

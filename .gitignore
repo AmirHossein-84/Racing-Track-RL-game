@@ -3,3 +3,5 @@ __pycache__/
 .venv/
 checkpoints/
 *.pyc
+
+benchmark-result.json
