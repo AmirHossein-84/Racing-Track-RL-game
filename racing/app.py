@@ -32,7 +32,8 @@ class Studio:
         self.rates=[1,4,8,16,0]; self.rate_i=2
         self.devices=["cpu"]+(["cuda"] if torch.cuda.is_available() else [])
         self.device=os.environ.get('APEX_DEVICE','cpu')
-        if self.device not in self.devices: self.device='cpu'; self.trainer=None; self.mode="idle"
+        if self.device not in self.devices: self.device='cpu'
+        self.trainer=None; self.mode="idle"
         self.sources=[None]; self.source_i=0; self.race=None; self.policy=None
         self.buttons=[]; self.message="Select a circuit and start a new experiment."
         self.show_guides=True; self.lr=3e-4; self.acc=0.; self.seed=7; self.spawn_mode="grid"; self.refreshed_trainer=None; self.race_active=None; self.race_finished=None; self.race_reason=None; self.lrs=[1e-4,3e-4,1e-3]; self.lr_i=1

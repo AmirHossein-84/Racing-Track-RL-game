@@ -1,5 +1,12 @@
 name: Multi-map learning acceptance
-on: [push, workflow_dispatch]
+on:
+  push:
+    paths:
+      - 'racing/sim.py'
+      - 'racing/ppo.py'
+      - 'racing/benchmark.py'
+      - '.github/workflows/acceptance.yml'
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
